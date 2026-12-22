@@ -19,25 +19,26 @@ ENV_PATH = os.path.join(BASE_DIR, ".env")
 load_dotenv(ENV_PATH, override=True)
 
 
-def get_gemini_client():
+def def get_gemini_client():
 
-    api_key = os.getenv("GEMINI_API_KEY")
-    model_name = os.getenv("GEMINI_MODEL")
+    # Ambil API Key dari Streamlit Secrets atau .env
+    try:
+        api_key = st.secrets["GEMINI_API_KEY"]
+        model_name = st.secrets["GEMINI_MODEL"]
+
+    except (KeyError, FileNotFoundError):
+        api_key = os.getenv("GEMINI_API_KEY")
+        model_name = os.getenv("GEMINI_MODEL")
 
     if not api_key:
-        raise ValueError(
-            "GEMINI_API_KEY belum diisi di file .env."
-        )
+        raise ValueError("GEMINI_API_KEY belum diatur.")
 
     if not model_name:
-        raise ValueError(
-            "GEMINI_MODEL belum diisi di file .env."
-        )
+        raise ValueError("GEMINI_MODEL belum diatur.")
 
     client = genai.Client(api_key=api_key)
 
     return client, model_name
-
 
 # =====================================================
 # 1. REKOMENDASI AI BERDASARKAN CLUSTERING
