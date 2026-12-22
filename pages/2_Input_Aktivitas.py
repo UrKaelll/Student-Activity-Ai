@@ -9,7 +9,10 @@ from database.db import get_connection
 # 1. KONFIGURASI
 # =====================================================
 
-USER_ID = 1
+DEFAULT_USER_ID = 1
+DEFAULT_USER_NAME = "Mahasiswa"
+DEFAULT_USER_EMAIL = "mahasiswa@studentactivity.ai"
+DEFAULT_PASSWORD_HASH = ""
 
 st.title("📝 Input Aktivitas Harian")
 
@@ -21,7 +24,98 @@ st.divider()
 
 
 # =====================================================
-# 2. FORM INPUT AKTIVITAS
+# 2. MEMASTIKAN PENGGUNA DEFAULT TERSEDIA
+# =====================================================
+
+def ensure_default_user():
+
+    conn = None
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        # Periksa apakah pengguna ID 1 tersedia
+        cursor.execute(
+            """
+            SELECT id
+            FROM users
+            WHERE id = ?
+            """,
+            (DEFAULT_USER_ID,)
+        )
+
+        user = cursor.fetchone()
+
+        if user is None:
+
+            # Periksa apakah email default sudah digunakan
+            cursor.execute(
+                """
+                SELECT id
+                FROM users
+                WHERE email = ?
+                """,
+                (DEFAULT_USER_EMAIL,)
+            )
+
+            existing_email = cursor.fetchone()
+
+            if existing_email is not None:
+                raise RuntimeError(
+                    "Email pengguna default sudah digunakan "
+                    "oleh ID pengguna lain. Periksa tabel users."
+                )
+
+            # Buat pengguna default
+            cursor.execute(
+                """
+                INSERT INTO users (
+                    id,
+                    name,
+                    email,
+                    password_hash
+                )
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    DEFAULT_USER_ID,
+                    DEFAULT_USER_NAME,
+                    DEFAULT_USER_EMAIL,
+                    DEFAULT_PASSWORD_HASH
+                )
+            )
+
+            conn.commit()
+
+        return True
+
+    except Exception:
+        if conn:
+            conn.rollback()
+        raise
+
+    finally:
+        if conn:
+            conn.close()
+
+
+# Pastikan pengguna tersedia sebelum halaman digunakan
+try:
+    ensure_default_user()
+
+except Exception as error:
+    st.error(
+        f"Gagal menyiapkan pengguna: {error}"
+    )
+    st.stop()
+
+
+USER_ID = DEFAULT_USER_ID
+
+
+# =====================================================
+# 3. FORM INPUT AKTIVITAS
 # =====================================================
 
 with st.form("activity_form"):
@@ -105,7 +199,7 @@ with st.form("activity_form"):
 
 
 # =====================================================
-# 3. PROSES PENYIMPANAN
+# 4. PROSES PENYIMPANAN
 # =====================================================
 
 if submitted:
@@ -130,6 +224,21 @@ if submitted:
 
             conn = get_connection()
             cursor = conn.cursor()
+
+            # Periksa kembali keberadaan pengguna
+            cursor.execute(
+                """
+                SELECT id
+                FROM users
+                WHERE id = ?
+                """,
+                (USER_ID,)
+            )
+
+            if cursor.fetchone() is None:
+                raise RuntimeError(
+                    "Pengguna tidak ditemukan di database."
+                )
 
             cursor.execute(
                 """
@@ -195,7 +304,7 @@ if submitted:
 
 
 # =====================================================
-# 4. INFORMASI JUMLAH DATA
+# 5. INFORMASI JUMLAH DATA
 # =====================================================
 
 st.divider()
@@ -238,7 +347,7 @@ finally:
 
 
 # =====================================================
-# 5. RESET DATA AKTIVITAS
+# 6. RESET DATA AKTIVITAS
 # =====================================================
 
 st.divider()
@@ -261,7 +370,7 @@ if st.button(
 
 
 # =====================================================
-# 6. KONFIRMASI RESET
+# 7. KONFIRMASI RESET
 # =====================================================
 
 if st.session_state.get("confirm_reset_activities", False):
@@ -300,9 +409,6 @@ if st.session_state.get("confirm_reset_activities", False):
 
                 conn.commit()
 
-                # Menghapus hasil analisis sementara
-                # agar tidak menggunakan data lama.
-
                 temporary_keys = [
                     "cluster_result",
                     "cluster_profiles",
@@ -324,7 +430,6 @@ if st.session_state.get("confirm_reset_activities", False):
                 ]
 
                 for key in temporary_keys:
-
                     st.session_state.pop(key, None)
 
                 st.session_state.pop(
