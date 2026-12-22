@@ -1,20 +1,28 @@
 
 import streamlit as st
-import sqlite3
 from datetime import date
-from pathlib import Path
 
-# Konfigurasi database
-BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "data" / "student_activity.db"
+from database.db import get_connection
+
+
+# =====================================================
+# 1. KONFIGURASI
+# =====================================================
+
+USER_ID = 1
 
 st.title("📝 Input Aktivitas Harian")
-st.write("Masukkan durasi aktivitas harian mahasiswa.")
+
+st.write(
+    "Masukkan durasi aktivitas harian mahasiswa."
+)
 
 st.divider()
 
-# Identitas sementara
-USER_ID = 1
+
+# =====================================================
+# 2. FORM INPUT AKTIVITAS
+# =====================================================
 
 with st.form("activity_form"):
 
@@ -86,70 +94,275 @@ with st.form("activity_form"):
         + entertainment + social_media + exercise + other
     )
 
-    st.write(f"**Total durasi: {total:.1f} jam**")
+    st.write(
+        f"**Total durasi: {total:.1f} jam**"
+    )
 
     submitted = st.form_submit_button(
         "Simpan Aktivitas",
         use_container_width=True
     )
 
-    if submitted:
 
-        if total > 24:
-            st.error("Total aktivitas tidak boleh melebihi 24 jam.")
+# =====================================================
+# 3. PROSES PENYIMPANAN
+# =====================================================
 
-        elif total == 0:
-            st.error("Masukkan setidaknya satu aktivitas.")
+if submitted:
 
-        else:
+    if total > 24:
+
+        st.error(
+            "Total aktivitas tidak boleh melebihi 24 jam."
+        )
+
+    elif total == 0:
+
+        st.error(
+            "Masukkan setidaknya satu aktivitas."
+        )
+
+    else:
+
+        conn = None
+
+        try:
+
+            conn = get_connection()
+            cursor = conn.cursor()
+
+            cursor.execute(
+                """
+                INSERT INTO activities (
+                    user_id,
+                    activity_date,
+                    sleep_duration,
+                    lecture_duration,
+                    self_study_duration,
+                    assignment_duration,
+                    entertainment_duration,
+                    social_media_duration,
+                    exercise_duration,
+                    other_duration
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+
+                ON CONFLICT(user_id, activity_date)
+                DO UPDATE SET
+                    sleep_duration = excluded.sleep_duration,
+                    lecture_duration = excluded.lecture_duration,
+                    self_study_duration = excluded.self_study_duration,
+                    assignment_duration = excluded.assignment_duration,
+                    entertainment_duration = excluded.entertainment_duration,
+                    social_media_duration = excluded.social_media_duration,
+                    exercise_duration = excluded.exercise_duration,
+                    other_duration = excluded.other_duration,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    USER_ID,
+                    activity_date.isoformat(),
+                    sleep,
+                    lecture,
+                    self_study,
+                    assignment,
+                    entertainment,
+                    social_media,
+                    exercise,
+                    other
+                )
+            )
+
+            conn.commit()
+
+            st.success(
+                "Aktivitas berhasil disimpan!"
+            )
+
+        except Exception as error:
+
+            if conn:
+                conn.rollback()
+
+            st.error(
+                f"Gagal menyimpan aktivitas: {error}"
+            )
+
+        finally:
+
+            if conn:
+                conn.close()
+
+
+# =====================================================
+# 4. INFORMASI JUMLAH DATA
+# =====================================================
+
+st.divider()
+
+st.subheader("Data Aktivitas Tersimpan")
+
+conn = None
+
+try:
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM activities
+        WHERE user_id = ?
+        """,
+        (USER_ID,)
+    )
+
+    total_records = cursor.fetchone()[0]
+
+    st.metric(
+        "Jumlah Catatan Aktivitas",
+        total_records
+    )
+
+except Exception as error:
+
+    st.error(
+        f"Gagal mengambil jumlah data: {error}"
+    )
+
+finally:
+
+    if conn:
+        conn.close()
+
+
+# =====================================================
+# 5. RESET DATA AKTIVITAS
+# =====================================================
+
+st.divider()
+
+st.subheader("🗑️ Reset Data Aktivitas")
+
+st.warning(
+    "Fitur ini akan menghapus seluruh catatan aktivitas "
+    "harian pengguna. Data yang sudah dihapus tidak dapat "
+    "dikembalikan."
+)
+
+if st.button(
+    "Reset Seluruh Data Aktivitas",
+    type="secondary",
+    use_container_width=True
+):
+
+    st.session_state["confirm_reset_activities"] = True
+
+
+# =====================================================
+# 6. KONFIRMASI RESET
+# =====================================================
+
+if st.session_state.get("confirm_reset_activities", False):
+
+    st.error(
+        "Apakah kamu yakin ingin menghapus seluruh data "
+        "aktivitas harian?"
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        if st.button(
+            "Ya, Hapus Semua Data",
+            type="primary",
+            use_container_width=True
+        ):
+
+            conn = None
+
             try:
-                connection = sqlite3.connect(DB_PATH)
 
-                connection.execute(
+                conn = get_connection()
+                cursor = conn.cursor()
+
+                cursor.execute(
                     """
-                    INSERT INTO activities (
-                        user_id,
-                        activity_date,
-                        sleep_duration,
-                        lecture_duration,
-                        self_study_duration,
-                        assignment_duration,
-                        entertainment_duration,
-                        social_media_duration,
-                        exercise_duration,
-                        other_duration
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(user_id, activity_date)
-                    DO UPDATE SET
-                        sleep_duration = excluded.sleep_duration,
-                        lecture_duration = excluded.lecture_duration,
-                        self_study_duration = excluded.self_study_duration,
-                        assignment_duration = excluded.assignment_duration,
-                        entertainment_duration = excluded.entertainment_duration,
-                        social_media_duration = excluded.social_media_duration,
-                        exercise_duration = excluded.exercise_duration,
-                        other_duration = excluded.other_duration,
-                        updated_at = CURRENT_TIMESTAMP
+                    DELETE FROM activities
+                    WHERE user_id = ?
                     """,
-                    (
-                        USER_ID,
-                        activity_date.isoformat(),
-                        sleep,
-                        lecture,
-                        self_study,
-                        assignment,
-                        entertainment,
-                        social_media,
-                        exercise,
-                        other
-                    )
+                    (USER_ID,)
                 )
 
-                connection.commit()
-                connection.close()
+                deleted_records = cursor.rowcount
 
-                st.success("Aktivitas berhasil disimpan!")
+                conn.commit()
 
-            except sqlite3.Error as error:
-                st.error(f"Gagal menyimpan aktivitas: {error}")
+                # Menghapus hasil analisis sementara
+                # agar tidak menggunakan data lama.
+
+                temporary_keys = [
+                    "cluster_result",
+                    "cluster_profiles",
+                    "cluster_profile_details",
+                    "cluster_score",
+                    "cluster_k",
+                    "cluster_evaluation",
+                    "monitoring_data",
+                    "comparison_data",
+                    "evaluation_data",
+                    "detected_conditions",
+                    "gemini_answer",
+                    "agent_answer",
+                    "agent_answer_cluster",
+                    "agent_question",
+                    "gemini_answer_cluster",
+                    "comparison_result",
+                    "comparison_ai_result"
+                ]
+
+                for key in temporary_keys:
+
+                    st.session_state.pop(key, None)
+
+                st.session_state.pop(
+                    "confirm_reset_activities",
+                    None
+                )
+
+                st.success(
+                    f"Berhasil menghapus {deleted_records} "
+                    "catatan aktivitas."
+                )
+
+                st.rerun()
+
+            except Exception as error:
+
+                if conn:
+                    conn.rollback()
+
+                st.error(
+                    f"Gagal mereset data: {error}"
+                )
+
+            finally:
+
+                if conn:
+                    conn.close()
+
+    with col2:
+
+        if st.button(
+            "Batal",
+            use_container_width=True
+        ):
+
+            st.session_state.pop(
+                "confirm_reset_activities",
+                None
+            )
+
+            st.rerun()

@@ -19,7 +19,7 @@ ENV_PATH = os.path.join(BASE_DIR, ".env")
 load_dotenv(ENV_PATH, override=True)
 
 
-def def get_gemini_client():
+def get_gemini_client():
 
     # Ambil API Key dari Streamlit Secrets atau .env
     try:

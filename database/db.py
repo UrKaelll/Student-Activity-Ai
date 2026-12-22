@@ -13,6 +13,11 @@ DB_PATH = DATA_DIR / "student_activity.db"
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
+# ID pengguna sementara yang digunakan aplikasi
+DEFAULT_USER_ID = 1
+DEFAULT_USER_NAME = "Mahasiswa"
+DEFAULT_USER_EMAIL = "mahasiswa@studentactivity.ai"
+
 
 # =====================================================
 # 2. KONEKSI DATABASE
@@ -39,7 +44,7 @@ def get_connection():
 
 def init_db():
     """
-    Membuat database dan tabel apabila belum tersedia.
+    Membuat tabel dan memastikan pengguna awal tersedia.
     """
 
     if not SCHEMA_PATH.exists():
@@ -53,8 +58,10 @@ def init_db():
         with open(SCHEMA_PATH, "r", encoding="utf-8") as file:
             schema = file.read()
 
+        # Membuat seluruh tabel berdasarkan schema.sql
         connection.executescript(schema)
 
+        # Memastikan tabel riwayat analisis tersedia
         connection.execute("""
             CREATE TABLE IF NOT EXISTS ai_analysis_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,14 +73,45 @@ def init_db():
             )
         """)
 
+        # Memastikan pengguna default tersedia
+        user = connection.execute(
+            """
+            SELECT id
+            FROM users
+            WHERE id = ?
+            """,
+            (DEFAULT_USER_ID,)
+        ).fetchone()
+
+        if user is None:
+            connection.execute(
+                """
+                INSERT INTO users (
+                    id,
+                    name,
+                    email,
+                    password_hash
+                )
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    DEFAULT_USER_ID,
+                    DEFAULT_USER_NAME,
+                    DEFAULT_USER_EMAIL,
+                    ""
+                )
+            )
+
         connection.commit()
 
         print("Database berhasil diinisialisasi.")
+        print("Pengguna default berhasil diperiksa.")
 
-    except sqlite3.Error as error:
+    except (sqlite3.Error, Exception) as error:
         connection.rollback()
+
         raise RuntimeError(
-            f"Gagal membuat database: {error}"
+            f"Gagal menginisialisasi database: {error}"
         ) from error
 
     finally:
@@ -92,11 +130,6 @@ def save_clustering_result(
     silhouette_score,
     model_version="KMeans-v1"
 ):
-    """
-    Menyimpan hasil analisis K-Means dan label cluster
-    untuk setiap tanggal aktivitas.
-    """
-
     connection = get_connection()
 
     try:
@@ -152,6 +185,7 @@ def save_clustering_result(
 
     except sqlite3.Error as error:
         connection.rollback()
+
         raise RuntimeError(
             f"Gagal menyimpan hasil clustering: {error}"
         ) from error
@@ -165,10 +199,6 @@ def save_clustering_result(
 # =====================================================
 
 def get_clustering_history(user_id):
-    """
-    Mengambil riwayat analisis clustering
-    beserta label cluster setiap tanggal aktivitas.
-    """
 
     connection = get_connection()
 
@@ -209,13 +239,10 @@ def get_clustering_history(user_id):
 
 
 # =====================================================
-# 6. MENGAMBIL RINGKASAN RIWAYAT CLUSTERING
+# 6. RINGKASAN RIWAYAT CLUSTERING
 # =====================================================
 
 def get_clustering_history_summary(user_id):
-    """
-    Mengambil satu baris untuk setiap proses analisis.
-    """
 
     connection = get_connection()
 
@@ -254,14 +281,10 @@ def get_clustering_history_summary(user_id):
 
 
 # =====================================================
-# 7. MENGAMBIL DETAIL SATU HASIL CLUSTERING
+# 7. DETAIL HASIL CLUSTERING
 # =====================================================
 
 def get_clustering_detail(cluster_result_id, user_id):
-    """
-    Mengambil detail satu hasil clustering
-    berdasarkan ID analisis dan ID pengguna.
-    """
 
     connection = get_connection()
 
